@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+
+# Virtual env
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# SAM build artifacts
+.aws-sam/
+.sam-cache/
+
+# VS Code
+.vscode/

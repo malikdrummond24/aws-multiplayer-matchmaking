@@ -1,0 +1,100 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless Multiplayer Lobby + Matchmaking Backend
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  GameApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: dev
+
+  LobbiesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Lobbies
+      AttributeDefinitions:
+        - AttributeName: lobbyId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: lobbyId
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  MatchQueueTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: MatchQueue
+      AttributeDefinitions:
+        - AttributeName: queueName
+          AttributeType: S
+        - AttributeName: enqueueTime
+          AttributeType: S
+      KeySchema:
+        - AttributeName: queueName
+          KeyType: HASH
+        - AttributeName: enqueueTime
+          KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST
+
+  MatchesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Matches
+      AttributeDefinitions:
+        - AttributeName: matchId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: matchId
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  GameServiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src/
+      Handler: app.handler
+      Environment:
+        Variables:
+          LOBBIES_TABLE_NAME: !Ref LobbiesTable
+          MATCH_QUEUE_TABLE_NAME: !Ref MatchQueueTable
+          MATCHES_TABLE_NAME: !Ref MatchesTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LobbiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchQueueTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchesTable
+      Events:
+        ApiProxy:
+          Type: Api
+          Properties:
+            RestApiId: !Ref GameApi
+            Path: /{proxy+}
+            Method: ANY
+
+  MatchmakerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src/
+      Handler: matchmaker.run
+      Environment:
+        Variables:
+          MATCH_QUEUE_TABLE_NAME: !Ref MatchQueueTable
+          MATCHES_TABLE_NAME: !Ref MatchesTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchQueueTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchesTable
+      Events:
+        MatchmakerSchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
